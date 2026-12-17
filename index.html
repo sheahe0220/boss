@@ -97,11 +97,17 @@
 <div class="card">
   <h2>설정 (방장)</h2>
   <div class="legend">보는 기간과 시간대는 모두에게 같이 바뀝니다.</div>
-  <div class="row" style="margin:4px 0"><span style="width:48px">시작일</span><input type="text" id="sStart" placeholder="2026-12-17 (목요일 권장)"></div>
-  <div class="row" style="margin:4px 0"><span style="width:48px">날수</span><input type="text" id="sDays"></div>
-  <div class="row" style="margin:4px 0"><span style="width:48px">시간</span><input type="text" id="sHours" placeholder="18-25"></div>
+  <div class="row" style="margin:4px 0">
+    <button class="small" onclick="quick(1)">이번 주</button>
+    <button class="small" onclick="quick(2)">2 주</button>
+    <button class="small" onclick="quick(4)">4 주</button>
+    <span class="legend" style="margin:0">목요일부터 잡힙니다</span></div>
+  <div class="row" style="margin:6px 0"><span style="width:48px">시작일</span><input type="date" id="sStart" style="flex:1 1 120px;font-size:16px;padding:7px"></div>
+  <div class="row" style="margin:6px 0"><span style="width:48px">끝날</span><input type="date" id="sEnd" style="flex:1 1 120px;font-size:16px;padding:7px"></div>
+  <div class="row" style="margin:6px 0"><span style="width:48px">시간</span>
+    <select id="sH0" style="font-size:16px;padding:7px"></select> 부터
+    <select id="sH1" style="font-size:16px;padding:7px"></select> 까지</div>
   <div class="row" style="margin-top:6px"><button onclick="saveSettings()">설정 저장</button></div>
-  <div class="legend">시간은 시작-끝(끝 포함) 시각입니다. 24 = 밤 12시, 25 = 새벽 1시.</div>
 </div>
 
 <script>
@@ -266,15 +272,32 @@ async function removeMine() {
   await post({ action: "delete", name: nm }); me = blank(); renderAll();
   document.getElementById("saveMsg").textContent = "지웠습니다.";
 }
+function hourOpt(h) { return h < 24 ? hl(h) : "다음날 " + hl(h); }
 function renderSettingsForm() {
-  const s = settings();
-  for (const [id,v] of [["sStart",s.start],["sDays",s.days],["sHours",s.h0+"-"+s.h1]]) { const el = document.getElementById(id); if (document.activeElement !== el) el.value = v; }
+  const s = settings(), [y,m,d] = s.start.split("-").map(Number), end = new Date(y, m-1, d + s.days - 1);
+  const h0 = document.getElementById("sH0"), h1 = document.getElementById("sH1");
+  if (!h0.options.length) {
+    for (let h = 0; h <= 23; h++) h0.add(new Option(hl(h), h));
+    for (let h = 0; h <= 28; h++) h1.add(new Option(hourOpt(h + 1), h));   // value = last slot, label = end time
+  }
+  const set = (el, v) => { if (document.activeElement !== el) el.value = v; };
+  set(document.getElementById("sStart"), s.start); set(document.getElementById("sEnd"), ymd(end));
+  set(h0, s.h0); set(h1, s.h1);
+}
+function quick(weeks) {
+  const st = lastThu(), [y,m,d] = st.split("-").map(Number), e = new Date(y, m-1, d + 7*weeks - 1);
+  document.getElementById("sStart").value = st; document.getElementById("sEnd").value = ymd(e);
 }
 async function saveSettings() {
-  const st = document.getElementById("sStart").value.trim(), dy = parseInt(document.getElementById("sDays").value, 10);
-  const hh = document.getElementById("sHours").value.split("-").map(x => parseInt(x, 10));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(st) || !(dy > 0 && dy <= 62) || !(hh[0] >= 0 && hh[1] >= hh[0] && hh[1] <= 30)) { alert("형식: 2026-12-17 / 1-62 / 18-25"); return; }
-  await post({ action: "settings", settings: { start: st, days: dy, h0: hh[0], h1: hh[1] } }); renderAll();
+  const st = document.getElementById("sStart").value, en = document.getElementById("sEnd").value;
+  const h0 = parseInt(document.getElementById("sH0").value, 10), h1 = parseInt(document.getElementById("sH1").value, 10);
+  if (!st || !en) { alert("시작일과 끝날을 골라 주세요."); return; }
+  const [a,b,c] = st.split("-").map(Number), [x,yy,z] = en.split("-").map(Number);
+  const days = Math.round((new Date(x, yy-1, z) - new Date(a, b-1, c)) / 86400000) + 1;
+  if (days < 1 || days > 62) { alert("기간은 1 일에서 62 일 사이로 골라 주세요."); return; }
+  if (h1 < h0) { alert("끝 시각이 시작 시각보다 빠릅니다."); return; }
+  await post({ action: "settings", settings: { start: st, days, h0, h1 } }); renderAll();
+  alert("설정을 저장했습니다.");
 }
 
 if (!API && location.search.includes("demo=1")) {   // local test data only
