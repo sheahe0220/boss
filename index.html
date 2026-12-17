@@ -97,7 +97,7 @@
 <div class="card">
   <h2>설정 (방장)</h2>
   <div class="legend">보는 기간과 시간대는 모두에게 같이 바뀝니다.</div>
-  <div class="row" style="margin:4px 0"><span style="width:48px">시작일</span><input type="text" id="sStart" placeholder="2026-12-17"></div>
+  <div class="row" style="margin:4px 0"><span style="width:48px">시작일</span><input type="text" id="sStart" placeholder="2026-12-17 (목요일 권장)"></div>
   <div class="row" style="margin:4px 0"><span style="width:48px">날수</span><input type="text" id="sDays"></div>
   <div class="row" style="margin:4px 0"><span style="width:48px">시간</span><input type="text" id="sHours" placeholder="18-25"></div>
   <div class="row" style="margin-top:6px"><button onclick="saveSettings()">설정 저장</button></div>
@@ -109,6 +109,7 @@
 const API = "https://script.google.com/macros/s/AKfycbzU_IBVKpGhwpAvqlFM4xPvdWmBKTnGcq0bVKg_iLj7RYDvwXHLGrIMILNOLNFJTHm2/exec";
 
 const WD = ["일","월","화","수","목","금","토"];
+const ORDER = [4,5,6,0,1,2,3];   // boss reset week: Thursday to Wednesday
 const SHIFT = { "": "요일대로", D: "데이", N: "나이트", O: "오프", X: "안 됨" };
 const CYCLE = ["", "D", "N", "O", "X"];
 let data = { settings: null, people: {} };
@@ -116,10 +117,11 @@ let me = blank();
 
 function blank() { return { weekly: {0:[],1:[],2:[],3:[],4:[],5:[],6:[]}, shifts: {}, shiftHours: { D:[], N:[], O:null } }; }
 function todayStr() { const t = new Date(); return ymd(t); }
+function lastThu() { const t = new Date(); t.setDate(t.getDate() - ((t.getDay() - 4 + 7) % 7)); return ymd(t); }
 function ymd(d) { return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
 function settings() {
   const s = data.settings || {};
-  return { start: s.start || todayStr(), days: s.days || 21, h0: s.h0 ?? 18, h1: s.h1 ?? 25 };
+  return { start: s.start || lastThu(), days: s.days || 14, h0: s.h0 ?? 18, h1: s.h1 ?? 25 };
 }
 function hours() { const s = settings(); const a = []; for (let h = s.h0; h <= s.h1; h++) a.push(h); return a; }
 function hl(h) { return String(h % 24).padStart(2,"0") + "시"; }
@@ -166,6 +168,10 @@ function renderResult() {
   let html = "<table><tr><th>날짜</th>" + H.map(h => "<th>" + hl(h) + "</th>").join("") + "</tr>";
   const cand = [];
   for (const dt of D) {
+    if (dt.getDay() === 4 || dt === D[0]) {
+      const e = new Date(dt); e.setDate(e.getDate() + ((3 - e.getDay() + 7) % 7));
+      html += `<tr><th colspan="${H.length+1}" style="text-align:left;background:#f3f4f6">보스 주간 ${dt.getMonth()+1}/${dt.getDate()} (${WD[dt.getDay()]}) - ${e.getMonth()+1}/${e.getDate()} (수)</th></tr>`;
+    }
     html += "<tr><th>" + (dt.getMonth()+1) + "/" + dt.getDate() + " " + WD[dt.getDay()] + "</th>";
     for (const h of H) {
       const ok = ps.filter(([nm,p]) => availOf(p, dt).includes(h)).map(([nm]) => nm);
@@ -215,7 +221,7 @@ function chips(list, onclick) {
   return hours().map(h => `<span class="chip ${list.includes(h) ? "on" : ""}" onclick="${onclick}(${h})">${hl(h)}</span>`).join("");
 }
 function renderMine() {
-  const order = [1,2,3,4,5,6,0];
+  const order = ORDER;
   document.getElementById("wk").innerHTML = order.map(w =>
     `<tr><th>${WD[w]}<button class="small" onclick="allW(${w},1)">전부</button><button class="small" onclick="allW(${w},0)">없음</button></th>` +
     `<td><div class="chips">${chips(me.weekly[w], "tw"+w+"_")}</div></td></tr>`).join("");
@@ -228,8 +234,8 @@ function renderMine() {
   window.tsD = h => { toggle(me.shiftHours.D, h); renderMine(); };
   window.tsN = h => { toggle(me.shiftHours.N, h); renderMine(); };
   window.tsO = h => { if (me.shiftHours.O == null) me.shiftHours.O = hours(); toggle(me.shiftHours.O, h); renderMine(); };
-  const D = dates(); let html = WD.map(w => `<div class="h">${w}</div>`).join("");
-  for (let i = 0; i < D[0].getDay(); i++) html += "<div></div>";
+  const D = dates(); let html = ORDER.map(w => `<div class="h">${WD[w]}</div>`).join("");
+  for (let i = 0; i < (D[0].getDay() - 4 + 7) % 7; i++) html += "<div></div>";
   for (const dt of D) {
     const k = ymd(dt), s = me.shifts[k] || "";
     html += `<div class="cell ${s}" onclick="cyc('${k}')"><div class="d">${dt.getMonth()+1}/${dt.getDate()}</div><div class="s">${SHIFT[s]}</div></div>`;
